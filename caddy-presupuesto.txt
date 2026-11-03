@@ -6,7 +6,7 @@
 #
 # La app no tiene autenticación propia: el control de acceso es esto.
 
-cuentas.hestiabuluu.es {
+cuentas.buluu.es {
     @vpn remote_ip 192.168.240.0/24
 
     handle @vpn {

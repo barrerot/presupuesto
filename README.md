@@ -21,9 +21,12 @@ src/
     parseBanco.js  extracto .xls del banco (BIFF, con columna de saldo)
     parsePaypal.js CSV de actividad de PayPal
 public/
-  index.html       bandeja: clasificar movimientos
-  anual.html       presupuesto vs real
+  index.html       bandeja: clasificar movimientos y subir extractos
+  dashboard.html   ingresos y gastos por mes, mayores gastos, reparto 50/30/20
+  anual.html       presupuesto vs real, rejilla editable
+  reglas.html      ver, editar y borrar reglas
 uploads/           extractos descargados (fuera del repositorio)
+copias.sh          volcado diario para el cron
 ```
 
 ### Decisiones que conviene conocer antes de tocar nada
@@ -81,7 +84,9 @@ npm run db:estado
    tarjeta: se solapan y se duplicaría el gasto). Rango con solape, dos
    semanas para una descarga semanal.
 2. Descargar de PayPal: Actividad → Descargar → informe de actividad, CSV.
-3. Dejarlos en `uploads/` e importar:
+3. Subirlos desde la bandeja, con el botón de subir fichero, que es lo
+   cómodo. O por consola, que hace exactamente lo mismo porque comparten
+   importador:
 
 ```bash
 npm run importar uploads/extracto.xls
@@ -92,6 +97,11 @@ El del banco tiene que decir `saldosCuadran: true`. Ese campo comprueba que
 el saldo de apertura más la suma de importes da el saldo final, y que el
 saldo previo de cada apunte existe como saldo de otro. Si falla, falta o
 sobra alguna fila.
+
+Las dos comprobaciones localizan los extremos por la propia cadena de saldos,
+no por la posición de las filas: el banco exporta unas veces de más reciente
+a más antiguo y otras al contrario, y fiarse del orden hacía cantar
+descuadres que no existían.
 
 4. Abrir la bandeja y vaciar los pendientes. Al clasificar algo repetitivo,
    crear la regla: la próxima importación lo hará sola.
@@ -116,13 +126,15 @@ npm run dev      # se reinicia al guardar
 
 ## Despliegue en el VPS
 
-Con Docker Compose y `caddy-docker-proxy`, publicado en un subdominio pero
-**accesible solo desde WireGuard**.
+Con Docker Compose. La app se ata a `127.0.0.1` en el host y quien la publica
+es el **Caddy del host**, que pone el HTTPS y el filtro por IP: está en un
+subdominio pero es **accesible solo desde WireGuard**. El bloque que hay que
+pegar en el `Caddyfile` está en `caddy-presupuesto.txt`.
 
 ```bash
 git clone git@github.com:barrerot/presupuesto.git
 cd presupuesto
-cp .env.example .env      # rellenar DOMINIO y REDES_VPN
+cp .env.example .env      # rellenar contraseñas, PUERTO_HOST y APP_UID/APP_GID
 docker compose up -d --build
 docker compose logs -f app
 ```
@@ -130,14 +142,26 @@ docker compose logs -f app
 Los `.sql` de `db/` se ejecutan solos la primera vez que arranca el
 contenedor de MySQL, con el volumen vacío.
 
+Dos ajustes del `.env` que conviene no dejar al azar:
+
+- `PUERTO_HOST`, el puerto del host al que se ata la app. Tiene que ser el
+  mismo al que apunta el `reverse_proxy` del `Caddyfile`, o no se llega.
+- `APP_UID` y `APP_GID`, el uid y gid con los que corre el contenedor. Tienen
+  que ser los del dueño de `uploads/` en el host (`id -u`, `id -g`), porque el
+  bind mount trae los permisos del host y tapa el `chown` de la imagen. Si no
+  coinciden, subir un fichero desde el navegador falla con `EACCES`.
+
+El `Dockerfile` hace `COPY . .`, así que un cambio de código no surte efecto
+hasta un `docker compose up -d --build app`.
+
 ### Traer los datos de la máquina de desarrollo
 
 Para no perder la clasificación ya hecha, en lugar de partir de cero:
 
 ```bash
 # en local
-mysqldump -u presupuesto -p --single-transaction --routines presupuesto > volcado.sql
-scp volcado.sql hestiabuluu.es:~/
+mysqldump -u presupuesto -p --single-transaction --no-tablespaces presupuesto > volcado.sql
+scp volcado.sql cuentas.buluu.es:~/
 
 # en el VPS
 docker compose exec -T db mysql -u presupuesto -p presupuesto < ~/volcado.sql
@@ -176,7 +200,4 @@ sacar las copias fuera del VPS: lo que duele perder no son los movimientos
 
 ## Pendiente
 
-- Subir los ficheros desde el navegador, en vez de por consola.
-- Pantalla para ver, editar y borrar reglas.
-- Resumen anual por categoría y reparto 50/30/20.
 - Exportar a Google Sheets como respaldo.

@@ -39,6 +39,13 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # El bind mount de ./uploads trae los permisos del host y tapa el
+    # "chown node:node" del Dockerfile. Si el uid del proceso no coincide con
+    # el dueño de ese directorio en el host, subir un fichero desde el
+    # navegador falla con EACCES. Por defecto 1000, que es el uid del usuario
+    # "node" de la imagen; si el usuario del host es otro, se pone en el .env.
+    #   APP_UID=$(id -u)  APP_GID=$(id -g)
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     depends_on:
       db:
         condition: service_healthy

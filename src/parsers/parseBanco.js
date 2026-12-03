@@ -82,50 +82,47 @@ function hashMovimiento(m) {
  * Integridad por saldos, SIN depender del orden de las filas.
  *
  * El banco no ordena cronológicamente los apuntes del mismo día, así que
- * comparar cada fila con la siguiente da falsos positivos. Estas dos
- * comprobaciones son independientes del orden:
+ * comparar cada fila con la siguiente da falsos positivos. Y tampoco sirve
+ * fiarse de la posición: el banco exporta unas veces de más reciente a más
+ * antiguo y otras al contrario, así que coger la primera fila como saldo
+ * final hace cantar descuadres que no existen.
  *
- *   1. Global: saldo_apertura + suma(importes) === saldo_final.
- *   2. Cadena: el saldo previo de cada apunte (saldo - importe) tiene que
- *      existir como saldo de otro apunte. La única excepción es el más
- *      antiguo, cuyo predecesor queda fuera del fichero.
+ * La cadena de saldos resuelve las dos cosas. Cada apunte lleva implícito su
+ * saldo previo (saldo - importe) y, dentro de una cadena completa, ese previo
+ * es el saldo de otro apunte. Las únicas excepciones son los dos extremos,
+ * cuyos vecinos quedan fuera del fichero, y son justo los que hacen falta
+ * para el cuadre global:
  *
- * Si falta una fila o se cuela un duplicado, ambas fallan.
+ *   - apertura: el único cuyo saldo previo no está en el fichero.
+ *   - cierre:   el único cuyo saldo no es el previo de ningún otro.
+ *
+ * Con ellos localizados:
+ *
+ *   1. Cadena: más de una apertura significa un hueco o un duplicado.
+ *   2. Global: saldo_apertura + suma(importes) === saldo_cierre.
+ *
+ * Si falta una fila o se cuela un duplicado, ambas fallan. Ninguna de las dos
+ * mira el orden de las filas.
  */
 function comprobarSaldos(movs) {
   const conSaldo = movs.filter((m) => m.saldo !== null);
   if (conSaldo.length < 2) return { aplicable: false, ok: null, fallos: [] };
 
   const cent = (x) => Math.round(x * 100);
+  const previo = (m) => cent(m.saldo) - cent(m.importe);
   const fallos = [];
 
-  // 1. Cuadre global
-  const masNuevo = conSaldo[0];
-  const masViejo = conSaldo[conSaldo.length - 1];
-  const apertura = cent(masViejo.saldo) - cent(masViejo.importe);
-  const suma = conSaldo.reduce((s, m) => s + cent(m.importe), 0);
-  const esperado = apertura + suma;
+  const saldos = new Set(conSaldo.map((m) => cent(m.saldo)));
+  const previos = new Set(conSaldo.map(previo));
 
-  if (esperado !== cent(masNuevo.saldo)) {
-    fallos.push({
-      tipo: 'descuadre_global',
-      saldoApertura: apertura / 100,
-      sumaImportes: suma / 100,
-      saldoFinalEsperado: esperado / 100,
-      saldoFinalLeido: masNuevo.saldo,
-      diferencia: (cent(masNuevo.saldo) - esperado) / 100,
-    });
-  }
+  // Los dos extremos de la cadena, sin mirar en qué orden vienen las filas.
+  const aperturas = conSaldo.filter((m) => !saldos.has(previo(m)));
+  const cierres = conSaldo.filter((m) => !previos.has(cent(m.saldo)));
 
-  // 2. Cadena de saldos
-  const existentes = new Set(conSaldo.map((m) => cent(m.saldo)));
-  const huerfanos = conSaldo.filter(
-    (m) => !existentes.has(cent(m.saldo) - cent(m.importe))
-  );
-
-  // Uno es normal: el apunte más antiguo del fichero.
-  if (huerfanos.length > 1) {
-    huerfanos.forEach((m) => {
+  // 1. Cadena de saldos. Una apertura es lo normal: su predecesor queda fuera
+  //    del fichero. Más de una significa un hueco o un duplicado.
+  if (aperturas.length > 1) {
+    aperturas.forEach((m) => {
       fallos.push({
         tipo: 'cadena_rota',
         fila: m.fila,
@@ -133,8 +130,34 @@ function comprobarSaldos(movs) {
         concepto: m.concepto.slice(0, 60),
         importe: m.importe,
         saldo: m.saldo,
-        saldoPrevioNoEncontrado: (cent(m.saldo) - cent(m.importe)) / 100,
+        saldoPrevioNoEncontrado: previo(m) / 100,
       });
+    });
+  }
+
+  // 2. Cuadre global, con los extremos que acaba de dar la cadena.
+  if (aperturas.length === 1 && cierres.length === 1) {
+    const apertura = previo(aperturas[0]);
+    const suma = conSaldo.reduce((s, m) => s + cent(m.importe), 0);
+    const esperado = apertura + suma;
+
+    if (esperado !== cent(cierres[0].saldo)) {
+      fallos.push({
+        tipo: 'descuadre_global',
+        saldoApertura: apertura / 100,
+        sumaImportes: suma / 100,
+        saldoFinalEsperado: esperado / 100,
+        saldoFinalLeido: cierres[0].saldo,
+        diferencia: (cent(cierres[0].saldo) - esperado) / 100,
+      });
+    }
+  } else if (!fallos.length) {
+    // Sin extremos únicos no hay cuadre global que hacer, y la cadena no ha
+    // protestado. Decirlo es mejor que devolver un ok que no se ha comprobado.
+    fallos.push({
+      tipo: 'extremos_indeterminados',
+      aperturas: aperturas.length,
+      cierres: cierres.length,
     });
   }
 

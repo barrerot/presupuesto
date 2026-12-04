@@ -15,18 +15,10 @@ FECHA=$(date '+%F %T')
 FICHERO="copias/presupuesto-$(date +%F-%H%M).sql.gz"
 mkdir -p copias
 
-CLAVE=$(grep '^DB_PASS=' .env | cut -d= -f2-)
-BASE=$(grep '^DB_NAME=' .env | cut -d= -f2-)
-USUARIO=$(grep '^DB_USER=' .env | cut -d= -f2-)
-
-# --no-tablespaces es imprescindible: sin él, mysqldump de MySQL 8 intenta
-# leer INFORMATION_SCHEMA.FILES, necesita el privilegio PROCESS que este
-# usuario no tiene, y aborta dejando un volcado con estructura y sin datos.
-#
-# MYSQL_PWD en vez de -p para que la clave no aparezca en la lista de procesos.
-docker compose exec -T -e MYSQL_PWD="$CLAVE" db \
-  mysqldump -u "$USUARIO" --single-transaction --no-tablespaces "$BASE" \
-  > copias/parcial.sql
+# El volcado lo hace bin/db.sh, que es el único sitio del proyecto donde vive
+# la invocación a mysqldump, con sus credenciales y sus flags. Cuando había
+# dos, la otra se quedó sin --no-tablespaces y nadie se enteró.
+bin/db.sh volcado > copias/parcial.sql
 
 # Comprobar ANTES de comprimir. Un volcado sin INSERT es un volcado inútil,
 # por muchos kilobytes que ocupe: la estructura sola no sirve de nada.

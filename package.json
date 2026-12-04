@@ -11,9 +11,10 @@
     "importar:seco": "node bin/importar.js --seco",
     "reclasificar": "node bin/importar.js --reclasificar",
     "resumen": "node bin/importar.js --resumen",
-    "db:seed": "mysql -u presupuesto -p presupuesto < db/seed.sql",
-    "db:estado": "mysql -u presupuesto -p presupuesto -e \"SELECT origen, estado, COUNT(*) n, ROUND(SUM(importe),2) suma FROM movimientos GROUP BY origen, estado; SELECT COUNT(*) categorias FROM categorias; SELECT COUNT(*) reglas FROM reglas; SELECT COUNT(*) incoherencias FROM v_incoherencias;\"",
-    "db:backup": "mysqldump -u presupuesto -p --single-transaction --no-tablespaces presupuesto > backup-$(date +%F-%H%M).sql"
+    "db:seed": "bin/db.sh seed",
+    "db:estado": "bin/db.sh estado",
+    "db:consola": "bin/db.sh consola",
+    "db:backup": "bin/db.sh volcado > backup-$(date +%F-%H%M).sql"
   },
   "keywords": [],
   "author": "",

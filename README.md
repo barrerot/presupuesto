@@ -122,7 +122,22 @@ npm run dev      # se reinicia al guardar
 | `npm run reclasificar` | reaplicar reglas a lo pendiente |
 | `npm run resumen` | estado por consola |
 | `npm run db:estado` | conteos y comprobación de incoherencias |
+| `npm run db:consola` | cliente mysql interactivo |
+| `npm run db:seed` | reaplicar `db/seed.sql` |
 | `npm run db:backup` | volcado con fecha |
+
+Todos los `db:*` pasan por `bin/db.sh`, que entra en el contenedor con
+`docker compose exec`. La base vive en el volumen de Docker, no en el MySQL
+del host, así que un `mysql -u presupuesto` desde el host solo da
+*access denied*. `bin/db.sh` es también el único sitio del proyecto donde
+vive la invocación a `mysqldump`: `copias.sh` tira de él.
+
+Para que funcionen hay que **pertenecer al grupo `docker`**, o cada uno dará
+*permission denied* en el socket:
+
+```bash
+sudo usermod -aG docker "$USER"   # y volver a entrar, para que el grupo cuente
+```
 
 ## Despliegue en el VPS
 
@@ -189,7 +204,6 @@ docker exec wg-easy ip -4 addr show wg0 | grep inet
 ### Copias
 
 ```bash
-chmod +x copias.sh
 crontab -e
 # 15 4 * * *  cd /ruta/a/presupuesto && ./copias.sh >> copias/copias.log 2>&1
 ```
@@ -197,6 +211,15 @@ crontab -e
 Guarda 30 días y avisa si el volcado sale sospechosamente pequeño. Conviene
 sacar las copias fuera del VPS: lo que duele perder no son los movimientos
 —se reimportan en un minuto— sino las 2.000 decisiones de clasificación.
+
+El usuario del `crontab` tiene que estar en el grupo `docker`, igual que para
+los `db:*`: `copias.sh` saca el volcado con `bin/db.sh`, que entra en el
+contenedor. Comprobar que está puesto de verdad, que es fácil darlo por hecho:
+
+```bash
+crontab -l | grep copias.sh     # tiene que salir la línea
+tail copias/copias.log          # y el log tiene que ir creciendo
+```
 
 ## Pendiente
 

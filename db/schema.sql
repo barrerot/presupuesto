@@ -5,7 +5,7 @@
 -- CONVENIO DE SIGNOS: se guarda tal cual lo da el banco.
 --   ingreso  -> importe positivo
 --   gasto    -> importe negativo
--- El exportador a Sheets invierte los gastos para cuadrar con el libro.
+-- Ojo: el libro Presupuesto_2026 usa el convenio contrario, gastos en positivo.
 -- =====================================================================
 
 SET NAMES utf8mb4;

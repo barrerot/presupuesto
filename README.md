@@ -221,6 +221,11 @@ crontab -l | grep copias.sh     # tiene que salir la línea
 tail copias/copias.log          # y el log tiene que ir creciendo
 ```
 
-## Pendiente
+## Descartado
 
-- Exportar a Google Sheets como respaldo.
+- **Exportar a Google Sheets como respaldo.** Estaba implementado y se quitó: el
+  respaldo que importa son los `copias/*.sql.gz`, y una copia en Sheets no
+  aportaba lo suficiente para mantener una cuenta de servicio de Google y sus
+  credenciales. Si algún día hace falta una copia *fuera* de este servidor, el
+  código está en la rama local `sheets-aparcado`; antes de resucitarlo, mirar
+  si no sale mejor llevarse el `.sql.gz` a otro sitio.

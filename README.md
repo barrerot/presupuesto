@@ -223,9 +223,11 @@ tail copias/copias.log          # y el log tiene que ir creciendo
 
 ## Descartado
 
-- **Exportar a Google Sheets como respaldo.** Estaba implementado y se quitó: el
-  respaldo que importa son los `copias/*.sql.gz`, y una copia en Sheets no
-  aportaba lo suficiente para mantener una cuenta de servicio de Google y sus
-  credenciales. Si algún día hace falta una copia *fuera* de este servidor, el
-  código está en la rama local `sheets-aparcado`; antes de resucitarlo, mirar
-  si no sale mejor llevarse el `.sql.gz` a otro sitio.
+- **Exportar a Google Sheets como respaldo.** Se implementó y se descartó en
+  `d89b5f4`: el respaldo que importa son los `copias/*.sql.gz`, y una copia en
+  Sheets no aportaba lo suficiente para mantener una cuenta de servicio de
+  Google con su clave privada en el `.env`. El código no está en el historial,
+  porque nunca se subió. Si algún día hace falta una copia *fuera* de este
+  servidor, empezar por llevarse el `.sql.gz` a otra máquina, que es `scp` y no
+  una API. (El mensaje de `d89b5f4` habla de una rama `sheets-aparcado`; se
+  borró después, así que no la busques.)

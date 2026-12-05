@@ -221,9 +221,13 @@ $('#btnReaplicar').onclick = async () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ todo: true }),
     });
-    avisar(r.reclasificados
-      ? `${r.reclasificados} movimientos recategorizados, de ${r.revisados} revisados.`
-      : `Ningún cambio: los ${r.revisados} revisados ya estaban donde les toca.`);
+    // El número que importa es el de categorías que se mueven. El de filas
+    // que encajan con alguna regla va detrás, porque es casi todo y asusta.
+    avisar(r.recategorizados
+      ? `${r.recategorizados} movimientos cambian de categoría. `
+        + `(${r.conRegla} de ${r.revisados} encajan con alguna regla.)`
+      : `Ningún cambio de categoría: los ${r.conRegla} que encajan con una `
+        + `regla ya estaban donde les toca.`);
     await cargar();
   } catch (e) {
     avisar(e.message, true);

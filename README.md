@@ -112,10 +112,20 @@ descuadres que no existían.
 
    Y corregir la regla **no recategoriza lo ya importado**, porque las reglas
    se aplican al importar. Para eso está el botón **Reaplicar reglas** de esa
-   misma página, que pasa las reglas otra vez por los movimientos que
-   clasificó una regla o el importador. Lo que clasificaste a mano no se toca
-   nunca: `clasif_origen = 'manual'` es intocable, y es la parte que de verdad
-   costaría recuperar. Lo ignorado tampoco se revisa.
+   misma página, que pasa las reglas otra vez por los movimientos que ya
+   clasificó una regla.
+
+   Lo que **no** toca, y por qué:
+
+   | | |
+   |---|---|
+   | `clasif_origen = 'manual'` | lo decidiste tú; es lo que costaría recuperar |
+   | `clasif_origen = 'importador'` | el parser supo por la *estructura* del fichero que era un traspaso de PayPal, y eso vale más que un texto que encaje por casualidad; colarlo en una categoría normal haría que un traspaso contase como gasto real |
+   | `estado = 'ignorado'` | ya se descartó a propósito |
+
+   El aviso da dos números: cuántos **cambian de categoría**, que es el que
+   importa, y cuántos encajan con alguna regla, que es casi todo y por sí solo
+   asusta sin significar nada.
 
    Lo que *no* hace: si una regla deja de encajar, el movimiento se queda con
    la categoría que ya tenía. Reaplicar nunca descategoriza; para eso está

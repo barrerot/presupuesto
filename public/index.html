@@ -1485,7 +1485,7 @@
       $("#btnReclasificar").onclick = async () => {
         const r = await api("/api/reclasificar", { method: "POST" });
         avisar(
-          `${r.reclasificados} movimientos clasificados de ${r.revisados} revisados.`,
+          `${r.recategorizados} movimientos clasificados de ${r.revisados} revisados.`,
         );
         await cargar();
       };

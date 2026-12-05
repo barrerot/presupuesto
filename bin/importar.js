@@ -64,7 +64,8 @@ async function resumen() {
 
     if (args.includes('--reclasificar')) {
       const r = await reclasificar({ incluirYaClasificados: args.includes('--todo') });
-      console.log(`revisados ${r.revisados}, reclasificados ${r.reclasificados}`);
+      console.log(`revisados ${r.revisados}, encajan con alguna regla ${r.conRegla}, `
+        + `cambian de categoría ${r.recategorizados} (${r.escritos} filas escritas)`);
       await resumen();
       return;
     }

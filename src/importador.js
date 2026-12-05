@@ -155,13 +155,7 @@ async function importar(ruta, opciones = {}) {
         'UPDATE importaciones SET filas_nuevas = ?, filas_repetidas = ? WHERE id = ?',
         [nuevas, repetidas, importacionId]
       );
-      // Contador de uso de cada regla, para ver cuáles sobran.
-      await cx.query(
-        `UPDATE reglas r
-            SET r.aciertos = (SELECT COUNT(*) FROM movimientos m WHERE m.regla_id = r.id),
-                r.ultima_vez = NOW()
-          WHERE r.id IN (SELECT DISTINCT regla_id FROM movimientos WHERE regla_id IS NOT NULL)`
-      );
+      await recontarAciertos(cx);
       await cx.commit();
     } else {
       await cx.rollback();
@@ -182,9 +176,34 @@ async function importar(ruta, opciones = {}) {
   }
 }
 
+/** Recuento de uso de cada regla, para ver cuáles sobran. */
+async function recontarAciertos(cx) {
+  await cx.query(
+    `UPDATE reglas r
+        SET r.aciertos = (SELECT COUNT(*) FROM movimientos m WHERE m.regla_id = r.id),
+            r.ultima_vez = NOW()
+      WHERE r.id IN (SELECT DISTINCT regla_id FROM movimientos WHERE regla_id IS NOT NULL)`
+  );
+}
+
 /**
- * Reaplica las reglas a lo que quedó pendiente. Útil tras añadir reglas nuevas.
- * NUNCA toca lo clasificado a mano.
+ * Reaplica las reglas. Útil tras añadir reglas nuevas, y con
+ * incluirYaClasificados tras corregir una que ya estaba.
+ *
+ * QUÉ NO TOCA, y por qué:
+ *
+ *   clasif_origen = 'manual'      lo decidiste tú; ninguna regla lo pisa.
+ *   clasif_origen = 'importador'  el parser supo por la ESTRUCTURA del fichero
+ *                                 que era un traspaso. Eso vale más que un
+ *                                 texto que casualmente encaje con una regla,
+ *                                 y colarlo en una categoría normal haría que
+ *                                 un traspaso contase como gasto real.
+ *   estado = 'ignorado'           ya se descartó a propósito.
+ *
+ * Solo escribe cuando algo cambia de verdad. Antes lanzaba un UPDATE por cada
+ * fila en la que encajaba una regla, aunque fuese para dejarla igual: eran
+ * miles de escrituras inútiles y, peor, el contador decía "1701 reclasificados"
+ * cuando lo que de verdad había cambiado podían ser cuatro.
  */
 async function reclasificar({ incluirYaClasificados = false } = {}) {
   const cx = await pool.getConnection();
@@ -192,33 +211,50 @@ async function reclasificar({ incluirYaClasificados = false } = {}) {
     await cx.beginTransaction();
 
     const cond = incluirYaClasificados
-      ? "clasif_origen IN ('regla','importador') OR categoria_id IS NULL"
+      ? "clasif_origen = 'regla' OR categoria_id IS NULL"
       : 'categoria_id IS NULL';
 
     const [movs] = await cx.query(
-      `SELECT id, concepto_norm, origen FROM movimientos
+      `SELECT id, concepto_norm, origen, categoria_id, regla_id, clasif_origen, estado
+         FROM movimientos
         WHERE (${cond}) AND estado <> 'ignorado'`
     );
 
     const cache = new Map();
-    let tocados = 0;
+    let conRegla = 0, escritos = 0, recategorizados = 0;
 
     for (const m of movs) {
       if (!cache.has(m.origen)) cache.set(m.origen, await cargarReglas(cx, m.origen));
       const regla = aplicarReglas(m.concepto_norm, cache.get(m.origen));
       if (!regla) continue;
+      conRegla++;
+
+      const estado = regla.excluir ? 'ignorado' : 'ok';
+      // Lo que se nota al mirar los números.
+      const cambiaDestino =
+        m.categoria_id !== regla.categoria_id || m.estado !== estado;
+      // Y lo que solo se nota en la trazabilidad, pero hay que mantener al día
+      // porque de regla_id salen los aciertos de cada regla.
+      const cambiaRastro =
+        m.regla_id !== regla.id || m.clasif_origen !== 'regla';
+
+      if (!cambiaDestino && !cambiaRastro) continue;
 
       await cx.query(
         `UPDATE movimientos
             SET categoria_id = ?, clasif_origen = 'regla', regla_id = ?, estado = ?
           WHERE id = ?`,
-        [regla.categoria_id, regla.id, regla.excluir ? 'ignorado' : 'ok', m.id]
+        [regla.categoria_id, regla.id, estado, m.id]
       );
-      tocados++;
+      escritos++;
+      if (cambiaDestino) recategorizados++;
     }
 
+    // Si se han movido regla_id, los aciertos de la tabla de reglas mienten.
+    if (escritos) await recontarAciertos(cx);
+
     await cx.commit();
-    return { revisados: movs.length, reclasificados: tocados };
+    return { revisados: movs.length, conRegla, escritos, recategorizados };
   } catch (e) {
     await cx.rollback();
     throw e;

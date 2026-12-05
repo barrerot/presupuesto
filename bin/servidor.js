@@ -752,10 +752,31 @@ app.post(
   }),
 );
 
+/**
+ * Reaplicar las reglas activas.
+ *
+ * Por defecto solo mira lo que no tiene categoría, que es lo que espera el
+ * botón de la bandeja: "clasifícame los pendientes".
+ *
+ * Con {todo: true} entra también en lo que ya clasificó una regla o el
+ * importador. Es lo que hace falta después de corregir la categoría de una
+ * regla, porque editarla no recategoriza por sí sola lo ya importado. Lo
+ * clasificado a mano nunca se toca, y lo ignorado no se revisa.
+ *
+ * Lo que NO hace: si una regla deja de encajar, el movimiento se queda con la
+ * categoría que tenía. Reaplicar nunca descategoriza; para eso está
+ * /api/despejar.
+ */
 app.post(
   "/api/reclasificar",
   ruta(async (req, res) => {
-    res.json(await reclasificar({ incluirYaClasificados: false }));
+    // Estricto a propósito: esto puede recategorizar miles de filas, así que
+    // solo un true de verdad lo activa. Cualquier otra cosa cae en el modo
+    // conservador, y la respuesta lleva "todo" para que se vea cuál se usó.
+    // Sin cuerpo, express.json() no deja req.body: hay que mirar antes.
+    const todo = Boolean(req.body) && req.body.todo === true;
+    const r = await reclasificar({ incluirYaClasificados: todo });
+    res.json({ todo, ...r });
   }),
 );
 

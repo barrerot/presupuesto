@@ -24,7 +24,7 @@ public/
   index.html       bandeja: clasificar movimientos y subir extractos
   dashboard.html   ingresos y gastos por mes, mayores gastos, reparto 50/30/20
   anual.html       presupuesto vs real, rejilla editable
-  reglas.html      ver, editar y borrar reglas
+  reglas.html      ver, editar y borrar reglas, y reaplicarlas
 uploads/           extractos descargados (fuera del repositorio)
 copias.sh          volcado diario para el cron
 ```
@@ -105,6 +105,21 @@ descuadres que no existían.
 
 4. Abrir la bandeja y vaciar los pendientes. Al clasificar algo repetitivo,
    crear la regla: la próxima importación lo hará sola.
+5. Si hay que **corregir** una regla, en `reglas.html` se le cambia la
+   categoría en la propia tabla: la columna «Categoría» es un buscador, se
+   escribe y se elige de la lista. Ojo con esto: *escribir* no guarda nada,
+   solo cuenta elegir una opción.
+
+   Y corregir la regla **no recategoriza lo ya importado**, porque las reglas
+   se aplican al importar. Para eso está el botón **Reaplicar reglas** de esa
+   misma página, que pasa las reglas otra vez por los movimientos que
+   clasificó una regla o el importador. Lo que clasificaste a mano no se toca
+   nunca: `clasif_origen = 'manual'` es intocable, y es la parte que de verdad
+   costaría recuperar. Lo ignorado tampoco se revisa.
+
+   Lo que *no* hace: si una regla deja de encajar, el movimiento se queda con
+   la categoría que ya tenía. Reaplicar nunca descategoriza; para eso está
+   «devolver a la bandeja».
 
 ```bash
 npm start        # http://localhost:3000
@@ -120,20 +135,34 @@ npm run dev      # se reinicia al guardar
 | `npm run importar <fichero>` | importar |
 | `npm run importar:seco <fichero>` | simular sin escribir |
 | `npm run reclasificar` | reaplicar reglas a lo pendiente |
+| `npm run reclasificar -- --todo` | reaplicarlas también a lo ya clasificado por regla |
 | `npm run resumen` | estado por consola |
 | `npm run db:estado` | conteos y comprobación de incoherencias |
 | `npm run db:consola` | cliente mysql interactivo |
 | `npm run db:seed` | reaplicar `db/seed.sql` |
 | `npm run db:backup` | volcado con fecha |
 
-Todos los `db:*` pasan por `bin/db.sh`, que entra en el contenedor con
-`docker compose exec`. La base vive en el volumen de Docker, no en el MySQL
-del host, así que un `mysql -u presupuesto` desde el host solo da
-*access denied*. `bin/db.sh` es también el único sitio del proyecto donde
-vive la invocación a `mysqldump`: `copias.sh` tira de él.
+**Todo lo que habla con la base entra en el contenedor.** Los `db:*` por
+`bin/db.sh`, y `importar`, `importar:seco`, `reclasificar` y `resumen` con un
+`docker compose exec -T app node bin/importar.js`. La base vive en el volumen
+de Docker y el contenedor no publica el 3306, así que un `node` o un
+`mysql -u presupuesto` lanzados desde el host no llegan: `src/db.js` cae a
+`localhost:3306`, que es el MySQL del sistema, y solo da *access denied*.
 
-Para que funcionen hay que **pertenecer al grupo `docker`**, o cada uno dará
-*permission denied* en el socket:
+`bin/db.sh` es además el único sitio del proyecto donde vive la invocación a
+`mysqldump`: `copias.sh` tira de él.
+
+Como el importador corre **dentro** del contenedor, el fichero que se le pasa
+tiene que verse desde dentro, y lo único montado es `./uploads`. Por eso las
+rutas son `uploads/algo.xls` y no una ruta cualquiera del host. Lo más cómodo
+sigue siendo subirlos desde el navegador, que usa el mismo importador.
+
+`npm start` y `npm run dev` son para el modo **sin Docker** (el `.env` lleva
+comentadas las variables de ese modo). Con Docker el servidor ya es el
+contenedor; para reiniciarlo, `docker compose restart app`.
+
+Para que funcionen los que entran en el contenedor hay que **pertenecer al
+grupo `docker`**, o darán *permission denied* en el socket:
 
 ```bash
 sudo usermod -aG docker "$USER"   # y volver a entrar, para que el grupo cuente

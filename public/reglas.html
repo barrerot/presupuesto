@@ -85,6 +85,8 @@
   <div class="barra">
     <input type="search" id="busca" placeholder="Buscar por patrón o categoría…">
     <span id="contador" style="color:var(--apagado);font-size:13px"></span>
+    <button class="suave" id="btnReaplicar"
+            title="Vuelve a pasar las reglas por los movimientos ya importados">Reaplicar reglas</button>
   </div>
   <div id="tabla"></div>
 </main>
@@ -127,7 +129,13 @@ function crearCombo(caja, actual, alElegir) {
   function elegir(c) { elegida = c; campo.value = etq(c); lista.classList.remove('abierta'); alElegir(c); }
   campo.oninput = () => { visibles = filtrar(campo.value); activa = 0; lista.classList.add('abierta'); pintar(); };
   campo.onfocus = () => { visibles = filtrar(campo.value); activa = 0; lista.classList.add('abierta'); pintar(); };
-  campo.onblur = () => setTimeout(() => lista.classList.remove('abierta'), 150);
+  campo.onblur = () => setTimeout(() => {
+    lista.classList.remove('abierta');
+    // Escribir no guarda: solo cuenta elegir de la lista. Si se escribió algo
+    // y se salió sin elegir, hay que devolver el recuadro a la categoría que
+    // de verdad está guardada; si no, la pantalla dice una cosa y la base otra.
+    campo.value = elegida ? etq(elegida) : '';
+  }, 150);
   campo.onkeydown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); activa = Math.min(visibles.length-1, activa+1); pintar(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); activa = Math.max(0, activa-1); pintar(); }
@@ -193,6 +201,36 @@ async function cargar() {
   [reglas, categorias] = await Promise.all([api('/api/reglas'), api('/api/categorias')]);
   pintar();
 }
+
+// Editar una regla no recategoriza lo ya importado: la regla se aplica al
+// importar. Este es el camino de vuelta, para no tener que entrar por SSH a
+// lanzar «npm run reclasificar -- --todo» cada vez que se corrige una regla.
+$('#btnReaplicar').onclick = async () => {
+  if (!confirm(
+    'Reaplicar las reglas activas a los movimientos ya importados.\n\n' +
+    'Se revisa lo que clasificó una regla o el importador.\n' +
+    'Lo que clasificaste a mano NO se toca.\n' +
+    'Lo ignorado tampoco se revisa.\n\n' +
+    'Puede tardar unos segundos. ¿Seguir?')) return;
+
+  const btn = $('#btnReaplicar'), texto = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Reaplicando…';
+  avisar('');
+  try {
+    const r = await api('/api/reclasificar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ todo: true }),
+    });
+    avisar(r.reclasificados
+      ? `${r.reclasificados} movimientos recategorizados, de ${r.revisados} revisados.`
+      : `Ningún cambio: los ${r.revisados} revisados ya estaban donde les toca.`);
+    await cargar();
+  } catch (e) {
+    avisar(e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = texto;
+  }
+};
 
 let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(pintar, 150); };
 cargar().catch((e) => avisar('No se pudo cargar: ' + e.message, true));

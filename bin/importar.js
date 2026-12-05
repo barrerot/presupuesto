@@ -17,6 +17,11 @@ const { pool } = require('../src/db');
 
 const eur = (n) => Number(n).toFixed(2).padStart(11) + ' €';
 
+// Las fechas llegan como Date, y metido en una plantilla eso imprime el
+// toString() entero: "Thu Jan 02 2025 01:00:00 GMT+0100 (Central European...)".
+// El pool lee con timezone 'Z', así que la medianoche UTC es el día correcto.
+const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '—');
+
 async function resumen() {
   const [[t]] = await pool.query(`
     SELECT COUNT(*) total,
@@ -30,7 +35,7 @@ async function resumen() {
   if (!t.total) { console.log('  (sin movimientos todavía)'); return; }
 
   const pct = ((t.clasificados / (t.total - t.ignorados)) * 100).toFixed(1);
-  console.log(`  movimientos : ${t.total}  (${t.desde} -> ${t.hasta})`);
+  console.log(`  movimientos : ${t.total}  (${dia(t.desde)} -> ${dia(t.hasta)})`);
   console.log(`  clasificados: ${t.clasificados}  (${pct} % de lo clasificable)`);
   console.log(`  pendientes  : ${t.pendientes}`);
   console.log(`  ignorados   : ${t.ignorados}   (traspasos, financiación PayPal)`);
@@ -41,7 +46,7 @@ async function resumen() {
   if (top.length) {
     console.log('\n--- pendientes más gordos ---');
     top.forEach((m) => console.log(
-      '  ', m.fecha.toISOString().slice(0, 10), eur(m.importe), ' ', m.concepto.slice(0, 58)
+      '  ', dia(m.fecha), eur(m.importe), ' ', m.concepto.slice(0, 58)
     ));
   }
 
